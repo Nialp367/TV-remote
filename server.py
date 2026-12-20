@@ -1,14 +1,17 @@
 import os, json, shutil, socket, subprocess, urllib.request
 from flask import Flask, request, jsonify, send_from_directory
+from flask_cors import CORS
 from wakeonlan import send_magic_packet
 
 app = Flask(__name__, static_folder="app")
+CORS(app)
 CONFIG_FILE = "config.json"
 
 DEFAULT_CONFIG = {
-    "tv_mode": "auto",          # "auto", "cec" (Raspberry Pi), or "network" (PC/Laptop Wi-Fi)
+    "tv_mode": "auto",
     "tv_ip": "192.168.0.20",
     "tv_mac": "AA:BB:CC:DD:EE:FF",
+    "light_names": ["Light 1", "Light 2", "Light 3", "Light 4", "Light 5", "Light 6"],
     "webhooks": {
         "all_on": "", "all_off": "",
         "light1_on": "", "light1_off": "",
@@ -23,10 +26,16 @@ DEFAULT_CONFIG = {
 def load_config():
     if os.path.exists(CONFIG_FILE):
         with open(CONFIG_FILE, "r") as f:
-            return {**DEFAULT_CONFIG, **json.load(f)}
-    with open(CONFIG_FILE, "w") as f:
-        json.dump(DEFAULT_CONFIG, f, indent=2)
+            data = json.load(f)
+            merged = {**DEFAULT_CONFIG, **data}
+            merged["webhooks"] = {**DEFAULT_CONFIG["webhooks"], **data.get("webhooks", {})}
+            return merged
+    save_config(DEFAULT_CONFIG)
     return DEFAULT_CONFIG.copy()
+
+def save_config(cfg):
+    with open(CONFIG_FILE, "w") as f:
+        json.dump(cfg, f, indent=2)
 
 def has_cec():
     return shutil.which("cec-client") is not None
@@ -49,10 +58,22 @@ def check_network_tv(ip: str) -> bool:
 def root():
     return send_from_directory("app", "index.html")
 
-@app.route("/info")
-def info():
+@app.route("/config", methods=["GET", "POST"])
+def config_route():
     cfg = load_config()
-    return jsonify({"cec_available": has_cec(), "mode": cfg["tv_mode"], "tv_ip": cfg["tv_ip"]})
+    if request.method == "POST":
+        incoming = request.get_json(silent=True) or {}
+        if "tv_ip" in incoming:
+            cfg["tv_ip"] = incoming["tv_ip"]
+        if "tv_mac" in incoming:
+            cfg["tv_mac"] = incoming["tv_mac"]
+        if "light_names" in incoming:
+            cfg["light_names"] = incoming["light_names"]
+        if "webhooks" in incoming:
+            cfg["webhooks"].update(incoming["webhooks"])
+        save_config(cfg)
+        return jsonify({"status": "saved"})
+    return jsonify(cfg)
 
 @app.route("/tv/status")
 def tv_status():
@@ -86,7 +107,7 @@ def lights(action):
     cfg = load_config()
     url = cfg["webhooks"].get(action, "")
     if not url.startswith("http"):
-        return f"Configure '{action}' in config.json"
+        return f"Set '{action}' URL in Settings (⚙️)"
     urllib.request.urlopen(url, timeout=4)
     return f"Triggered {action}"
 
