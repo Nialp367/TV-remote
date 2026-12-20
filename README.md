@@ -6,7 +6,7 @@ Control your TV and smart lights from an Android `.apk` or mobile browser using 
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com
+   git clone https://github.com/Nialp367/TV-remote.git
    cd home-hub
    ```
 
