@@ -1,4 +1,4 @@
-# Home Hub — Universal Smart TV & Lights
+# Home Hub — Universal Smart TV & Lights Controller
 
 IMPORTANT: The lights and the controller do not work; we are working on it.
 
