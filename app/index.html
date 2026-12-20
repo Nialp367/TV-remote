@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Home Hub</title>
+  <style>
+    :root { --bg: #0b0f19; --card: #131a2a; --border: #1f293d; --text: #f1f5f9; --muted: #94a3b8; --green: #10b981; --red: #ef4444; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: radial-gradient(circle at top, #162038 0%, var(--bg) 70%);
+      color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 20px 16px; min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+    }
+    .container { width: 100%; max-width: 420px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    h1 { font-size: 22px; margin: 0; font-weight: 700; }
+    .header-right { display: flex; align-items: center; gap: 8px; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); padding: 7px 13px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+    .gear { background: var(--card); border: 1px solid var(--border); color: var(--text); border-radius: 50%; width: 34px; height: 34px; padding: 0; font-size: 16px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transition: all 0.3s ease; }
+    .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .dot.off { background: var(--red); box-shadow: 0 0 10px var(--red); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 14px; margin-bottom: 14px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); }
+    .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px 0; font-weight: 600; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button { border: none; border-radius: 12px; padding: 14px 10px; font-size: 14px; font-weight: 600; color: #fff; cursor: pointer; }
+    button:active { transform: scale(0.96); opacity: 0.85; }
+    .tv-on { background: linear-gradient(135deg, #059669, #10b981); }
+    .tv-off { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    .light-on { background: linear-gradient(135deg, #d97706, #f59e0b); }
+    .light-off { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; }
+    input[type=text] { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: #0b0f19; color: #fff; font-size: 14px; margin-bottom: 10px; }
+    .feedback { text-align: center; font-size: 13px; color: var(--muted); min-height: 18px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Home Hub</h1>
+      <div class="header-right">
+        <div class="pill"><span class="dot" id="dot"></span><span id="status-text">Checking...</span></div>
+        <button class="gear" onclick="toggleSettings()">⚙️</button>
+      </div>
+    </header>
+
+    <div class="card" id="settings-card" style="display:none;">
+      <div class="card-title">Hub Connection Settings</div>
+      <input type="text" id="server-url" placeholder="Host URL (e.g. http://192.168.0.8:5000)">
+      <input type="text" id="tv-label" placeholder="TV Label (e.g. Living Room TV)">
+      <button class="tv-on" style="width:100%;" onclick="saveSettings()">Save & Connect</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title" id="tv-card-title">TV Control</div>
+      <div class="grid-2">
+        <button class="tv-on" onclick="sendCmd('/tv/on', 'Turning TV ON...', true)">TV ON</button>
+        <button class="tv-off" onclick="sendCmd('/tv/off', 'Turning TV OFF...', true)">TV OFF</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Master Lights (All 6)</div>
+      <div class="grid-2">
+        <button class="light-on" onclick="sendCmd('/lights/all_on', 'All Lights ON')">All ON</button>
+        <button class="light-off" onclick="sendCmd('/lights/all_off', 'All Lights OFF')">All OFF</button>
+      </div>
+    </div>
+
+    <div class="grid-2" id="lights-grid"></div>
+    <div class="feedback" id="feedback">Ready</div>
+  </div>
+
+  <script>
+    const defaultOrigin = window.location.protocol.startsWith('http') ? window.location.origin : 'http://192.168.0.8:5000';
+    let baseUrl = localStorage.getItem('hub_url') || defaultOrigin;
+    let tvName = localStorage.getItem('tv_name') || 'TV Control';
+
+    document.getElementById('server-url').value = baseUrl;
+    document.getElementById('tv-label').value = tvName;
+    document.getElementById('tv-card-title').innerText = tvName;
+
+    const grid = document.getElementById('lights-grid');
+    for (let i = 1; i <= 6; i++) {
+      grid.innerHTML += `
+        <div class="card" style="margin-bottom: 0;">
+          <div class="card-title">Light ${i}</div>
+          <div class="grid-2">
+            <button class="light-on" onclick="sendCmd('/lights/light${i}_on', 'Light ${i} ON')">ON</button>
+            <button class="light-off" onclick="sendCmd('/lights/light${i}_off', 'Light ${i} OFF')">OFF</button>
+          </div>
+        </div>`;
+    }
+
+    function toggleSettings() {
+      const el = document.getElementById('settings-card');
+      el.style.display = el.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function saveSettings() {
+      baseUrl = document.getElementById('server-url').value.replace(/\/$/, '');
+      tvName = document.getElementById('tv-label').value || 'TV Control';
+      localStorage.setItem('hub_url', baseUrl);
+      localStorage.setItem('tv_name', tvName);
+      document.getElementById('tv-card-title').innerText = tvName;
+      toggleSettings();
+      updateStatus();
+    }
+
+    function updateStatus() {
+      fetch(baseUrl + '/tv/status').then(r => r.text()).then(state => {
+        const dot = document.getElementById('dot');
+        const txt = document.getElementById('status-text');
+        if (state.trim() === 'ON') { dot.className = 'dot on'; txt.innerText = 'TV ON'; }
+        else { dot.className = 'dot off'; txt.innerText = 'TV OFF'; }
+      }).catch(() => { document.getElementById('status-text').innerText = 'Offline'; });
+    }
+
+    function sendCmd(path, msg, refreshTv = false) {
+      document.getElementById('feedback').innerText = msg;
+      fetch(baseUrl + path).then(r => r.text()).then(res => {
+        document.getElementById('feedback').innerText = res;
+        if (refreshTv) setTimeout(updateStatus, 1500);
+      });
+    }
+
+    updateStatus();
+    setInterval(updateStatus, 4000);
+  </script>
+</body>
+</html>
