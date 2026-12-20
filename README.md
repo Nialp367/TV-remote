@@ -1,4 +1,6 @@
-# Home Hub — Universal Smart TV & Lights Controller
+# Home Hub — Universal Smart TV & Lights
+
+IMPORTANT: The lights and the controller do not work; we are working on it.
 
 Control your TV and smart lights from an Android `.apk` or mobile browser using **any** computer (Windows, macOS, Linux) or **Raspberry Pi (1, 2, 3, 4, or 5)** as the host server.
 
